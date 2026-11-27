@@ -6,6 +6,8 @@ Message Board shares temporary text messages and files with everyone connected t
 Express serves the browser interface, and native WebSockets broadcast over the same HTTPS listener.
 Messages and files stay in connected browsers; the server keeps no history or files.
 
+Files of any type, including EXE and DEB, can be up to **1 GiB** each and transfer in acknowledged chunks.
+
 ## Install the latest release
 
 1. Open the [latest GitHub release](https://github.com/Sameerbk201/message-board/releases/latest)

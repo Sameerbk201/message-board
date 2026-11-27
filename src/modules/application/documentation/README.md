@@ -2,7 +2,7 @@
 
 **Documentation version:** 1.0.0  
 **Status:** Implemented for local development  
-**Last updated:** 2026-11-16
+**Last updated:** 2026-11-27
 
 [Documentation index](../../../../README.md)
 
@@ -47,9 +47,11 @@ The application module currently contains the self-signed TLS helper and its int
 The `/api/message-board` HTTP response is HTML. Messages are plain text WebSocket frames;
 there is no HTTP POST message API. Express disables the `X-Powered-By` header.
 
-File frames contain a two-byte big-endian UTF-8 filename length, the filename, and file bytes.
-The file limit is 10 MiB, with up to 255 filename bytes. The server relays files without storing
-them and disconnects a recipient whose outgoing buffer exceeds two maximum-sized frames.
+Files use start metadata, acknowledged binary chunks of up to 256 KiB, and an end marker.
+Each file may be up to 1 GiB, with up to 255 UTF-8 filename bytes. The server relays the chunks without
+storing a complete file and disconnects recipients with excessive queued data or stalled writes.
+See the [file-transfer protocol](../../socket/documentation/README.md#file-transfers) for framing,
+acknowledgements, limits, and interruption cleanup.
 
 The listener binds all IPv4 interfaces using `0.0.0.0`. It uses the supplied `port`, then the `PORT`
 environment variable, then `8887`. Invalid ports fail before listener creation.

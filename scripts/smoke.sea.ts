@@ -1,12 +1,33 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { on, once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import https from 'node:https';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import WebSocket from 'ws';
+
+async function fileControl(
+  client: WebSocket,
+  type: string
+): Promise<{ id: string; done?: boolean }> {
+  const packets = on(client, 'message', { signal: AbortSignal.timeout(10000) });
+  try {
+    for await (const [data, binary] of packets) {
+      if (binary || !Buffer.isBuffer(data)) continue;
+      const packet = JSON.parse(data.toString('utf8')) as {
+        type: string;
+        id: string;
+        done?: boolean;
+      };
+      if (packet.type === type) return packet;
+    }
+  } finally {
+    await packets.return?.();
+  }
+  throw new Error('Missing file transfer response: ' + type);
+}
 
 const executable = process.argv[2];
 if (!executable) throw new Error('Pass the path to the extracted executable.');
@@ -93,10 +114,27 @@ try {
       once(sender, 'open', { signal: AbortSignal.timeout(10000) }),
       once(recipient, 'open', { signal: AbortSignal.timeout(10000) }),
     ]);
-    const received = once(recipient, 'message', { signal: AbortSignal.timeout(10000) });
-    sender.send(payload);
-    const data: unknown = (await received)[0];
-    assert.deepEqual(data, typeof payload === 'string' ? Buffer.from(payload) : payload);
+    if (typeof payload === 'string') {
+      const received = once(recipient, 'message', { signal: AbortSignal.timeout(10000) });
+      sender.send(payload);
+      assert.deepEqual((await received)[0], Buffer.from(payload));
+    } else {
+      const started = fileControl(recipient, 'start');
+      const ready = fileControl(sender, 'ack');
+      sender.send(JSON.stringify({ type: 'start', name: 'smoke.exe', size: payload.length }));
+      const [metadata, ack] = await Promise.all([started, ready]);
+      assert.equal(metadata.id, ack.id);
+      const received = once(recipient, 'message', { signal: AbortSignal.timeout(10000) });
+      const chunkAck = fileControl(sender, 'ack');
+      sender.send(payload);
+      assert.deepEqual((await received)[0], Buffer.concat([Buffer.from(ack.id), payload]));
+      await chunkAck;
+      const ended = fileControl(recipient, 'end');
+      const completed = fileControl(sender, 'ack');
+      sender.send(JSON.stringify({ type: 'end' }));
+      await ended;
+      assert.equal((await completed).done, true);
+    }
   }
   console.log('Extracted executable served its page and relayed text and file messages.');
 } catch (error) {

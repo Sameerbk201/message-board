@@ -418,6 +418,14 @@
         display: block;
         margin-top: 3px;
       }
+      .file-progress {
+        display: block;
+        width: 180px;
+        max-width: 100%;
+        height: 8px;
+        margin-top: 8px;
+        accent-color: #215c49;
+      }
       .download-file {
         flex-shrink: 0;
         text-decoration: none;
@@ -604,7 +612,7 @@
         <div id="drop-zone" class="drop-zone">
           <div>
             <strong>Drop files here</strong>
-            <p>ZIP, PDF, images, and more · up to 10 MiB per file</p>
+            <p>Any file type, including EXE and DEB · up to 1 GiB per file</p>
           </div>
           <div class="file-actions">
             <button id="choose-files" class="connection-button" type="button" disabled>
@@ -649,12 +657,18 @@
       const fileNotice = document.getElementById('file-notice');
       const encoder = new TextEncoder();
       const maxMessageBytes = 64 * 1024;
-      const maxFileBytes = 10 * 1024 * 1024;
-      const maxSessionFileBytes = 50 * 1024 * 1024;
+      const maxFileBytes = 1024 * 1024 * 1024;
+      const maxSessionFileBytes = maxFileBytes;
+      const fileChunkBytes = 256 * 1024;
+      const fileIdBytes = 36;
+      const decoder = new TextDecoder();
       let socket = null;
       let fileSocket = null;
       let selectedFiles = [];
       let fileBytes = 0;
+      const incomingFiles = new Map();
+      let sendingFiles = false;
+      let pendingFileAck = null;
       const fileUrls = [];
 
       serverAddress.textContent = window.location.host;
@@ -689,8 +703,11 @@
       }
 
       function clearFiles() {
+        rejectFileAck('File connection closed.');
+        sendingFiles = false;
         for (const url of fileUrls) URL.revokeObjectURL(url);
         fileUrls.length = 0;
+        incomingFiles.clear();
         fileBytes = 0;
         fileList.replaceChildren();
         filesEmpty.hidden = false;
@@ -701,14 +718,19 @@
       }
 
       function updateSelectedFiles() {
+        const connected = fileSocket && fileSocket.readyState === WebSocket.OPEN;
         selectedFilesLabel.textContent = selectedFiles.length
           ? 'Selected: ' + selectedFiles.map((file) => file.name).join(', ')
           : 'No files selected.';
-        sendFiles.disabled =
-          selectedFiles.length === 0 || !fileSocket || fileSocket.readyState !== WebSocket.OPEN;
+        chooseFiles.disabled = !connected || sendingFiles;
+        sendFiles.disabled = !connected || sendingFiles || selectedFiles.length === 0;
       }
 
       function selectFiles(files) {
+        if (sendingFiles) {
+          showFileNotice('Wait for the current transfer to finish before choosing more files.');
+          return;
+        }
         selectedFiles = Array.from(files);
         fileNotice.hidden = true;
         updateSelectedFiles();
@@ -719,10 +741,38 @@
         fileNotice.hidden = false;
       }
 
+      function formatFileSize(bytes) {
+        if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MiB';
+        return (bytes / 1024).toFixed(1) + ' KiB';
+      }
+
+      function rejectFileAck(reason) {
+        if (!pendingFileAck) return;
+        const pending = pendingFileAck;
+        pendingFileAck = null;
+        clearTimeout(pending.timeout);
+        pending.reject(new Error(reason));
+      }
+
+      function sendFilePacket(connection, data, received, id, done = false) {
+        return new Promise((resolve, reject) => {
+          if (connection !== fileSocket || connection.readyState !== WebSocket.OPEN) {
+            reject(new Error('File connection closed.'));
+            return;
+          }
+          const timeout = setTimeout(() => rejectFileAck('File transfer timed out.'), 60000);
+          pendingFileAck = { connection, received, id, done, resolve, reject, timeout };
+          try {
+            connection.send(data);
+          } catch {
+            rejectFileAck('File could not be sent.');
+          }
+        });
+      }
+
       function closeFiles() {
         const connection = fileSocket;
         fileSocket = null;
-        chooseFiles.disabled = true;
         if (connection && connection.readyState < WebSocket.CLOSING) connection.close();
         clearFiles();
       }
@@ -733,88 +783,204 @@
         connection.binaryType = 'arraybuffer';
         connection.addEventListener('open', () => {
           if (fileSocket !== connection) return;
-          chooseFiles.disabled = false;
           updateSelectedFiles();
         });
         connection.addEventListener('message', (event) => {
-          if (fileSocket !== connection || !(event.data instanceof ArrayBuffer)) return;
-          const bytes = event.data;
-          if (bytes.byteLength < 3) return;
-          const nameLength = new DataView(bytes).getUint16(0);
-          const size = bytes.byteLength - 2 - nameLength;
-          if (!nameLength || nameLength > 255 || size < 0 || size > maxFileBytes) return;
-          if (fileUrls.length >= 100 || fileBytes + size > maxSessionFileBytes) {
-            showFileNotice('File not added: this session can hold up to 100 files or 50 MiB.');
+          if (fileSocket !== connection) return;
+          if (event.data instanceof ArrayBuffer) {
+            if (
+              event.data.byteLength <= fileIdBytes ||
+              event.data.byteLength > fileIdBytes + fileChunkBytes
+            ) {
+              connection.close(4001, 'Invalid file chunk');
+              return;
+            }
+            const id = decoder.decode(new Uint8Array(event.data, 0, fileIdBytes));
+            const entry = incomingFiles.get(id);
+            if (!entry) return;
+            const chunk = event.data.slice(fileIdBytes);
+            if (entry.received + chunk.byteLength > entry.size) {
+              connection.close(4001, 'Invalid file size');
+              return;
+            }
+            entry.chunks.push(new Blob([chunk]));
+            entry.received += chunk.byteLength;
+            entry.progress.value = entry.received;
+            entry.sizeLabel.textContent =
+              formatFileSize(entry.received) + ' / ' + formatFileSize(entry.size);
             return;
           }
-          const name = new TextDecoder().decode(bytes.slice(2, 2 + nameLength));
-          const url = URL.createObjectURL(new Blob([bytes.slice(2 + nameLength)]));
-          fileUrls.push(url);
-          fileBytes += size;
-          const item = document.createElement('li');
-          item.className = 'file-item';
-          const details = document.createElement('div');
-          const title = document.createElement('span');
-          title.className = 'file-name';
-          title.textContent = name;
-          const sizeLabel = document.createElement('span');
-          sizeLabel.className = 'file-detail';
-          sizeLabel.textContent = (size / 1024).toFixed(1) + ' KiB';
-          details.append(title, sizeLabel);
-          const download = document.createElement('a');
-          download.className = 'connection-button download-file';
-          download.href = url;
-          download.download = name;
-          download.textContent = 'Download';
-          download.setAttribute('aria-label', 'Download ' + name);
-          item.append(details, download);
-          fileList.append(item);
-          filesEmpty.hidden = true;
+          if (typeof event.data !== 'string') return;
+          let packet;
+          try {
+            packet = JSON.parse(event.data);
+          } catch {
+            connection.close(4001, 'Invalid file response');
+            return;
+          }
+          if (!packet || typeof packet !== 'object') return;
+          if (packet.type === 'ack') {
+            const pending = pendingFileAck;
+            if (!pending || pending.connection !== connection) return;
+            if (
+              typeof packet.id !== 'string' ||
+              packet.id.length !== fileIdBytes ||
+              (pending.id && packet.id !== pending.id) ||
+              packet.received !== pending.received ||
+              packet.done !== pending.done
+            ) {
+              rejectFileAck('Invalid file acknowledgement.');
+              return;
+            }
+            pendingFileAck = null;
+            clearTimeout(pending.timeout);
+            pending.resolve(packet.id);
+            return;
+          }
+          if (packet.type === 'start') {
+            if (
+              typeof packet.id !== 'string' ||
+              packet.id.length !== fileIdBytes ||
+              incomingFiles.has(packet.id) ||
+              typeof packet.name !== 'string' ||
+              !encoder.encode(packet.name).length ||
+              encoder.encode(packet.name).length > 255 ||
+              !Number.isSafeInteger(packet.size) ||
+              packet.size < 0 ||
+              packet.size > maxFileBytes
+            ) {
+              connection.close(4001, 'Invalid file metadata');
+              return;
+            }
+            if (
+              fileUrls.length + incomingFiles.size >= 100 ||
+              fileBytes + packet.size > maxSessionFileBytes
+            ) {
+              showFileNotice(
+                'File not added: this session can hold up to 100 files or 1 GiB. Disconnect and reconnect to clear space.'
+              );
+              return;
+            }
+            const item = document.createElement('li');
+            item.className = 'file-item';
+            const details = document.createElement('div');
+            const title = document.createElement('span');
+            title.className = 'file-name';
+            title.textContent = packet.name;
+            const sizeLabel = document.createElement('span');
+            sizeLabel.className = 'file-detail';
+            sizeLabel.textContent = '0 KiB / ' + formatFileSize(packet.size);
+            const progress = document.createElement('progress');
+            progress.className = 'file-progress';
+            progress.max = packet.size || 1;
+            progress.value = 0;
+            progress.setAttribute('aria-label', 'Receiving ' + packet.name);
+            details.append(title, sizeLabel, progress);
+            item.append(details);
+            fileList.append(item);
+            incomingFiles.set(packet.id, {
+              name: packet.name,
+              size: packet.size,
+              received: 0,
+              chunks: [],
+              item,
+              sizeLabel,
+              progress,
+            });
+            fileBytes += packet.size;
+            filesEmpty.hidden = true;
+            return;
+          }
+          const entry = incomingFiles.get(packet.id);
+          if (!entry) return;
+          if (packet.type === 'abort') {
+            incomingFiles.delete(packet.id);
+            fileBytes -= entry.size;
+            entry.item.remove();
+            filesEmpty.hidden = fileList.childElementCount !== 0;
+            showFileNotice(
+              'Transfer interrupted: ' + entry.name + '. Ask the sender to try again.'
+            );
+          } else if (packet.type === 'end') {
+            if (entry.received !== entry.size) {
+              connection.close(4001, 'Incomplete file');
+              return;
+            }
+            const url = URL.createObjectURL(
+              new Blob(entry.chunks, { type: 'application/octet-stream' })
+            );
+            fileUrls.push(url);
+            incomingFiles.delete(packet.id);
+            entry.chunks.length = 0;
+            entry.progress.remove();
+            entry.sizeLabel.textContent = formatFileSize(entry.size);
+            const download = document.createElement('a');
+            download.className = 'connection-button download-file';
+            download.href = url;
+            download.download = entry.name;
+            download.textContent = 'Download';
+            download.setAttribute('aria-label', 'Download ' + entry.name);
+            entry.item.append(download);
+          }
         });
         connection.addEventListener('close', () => {
           if (fileSocket !== connection) return;
           fileSocket = null;
-          chooseFiles.disabled = true;
           clearFiles();
           showFileNotice('File connection lost. Disconnect and reconnect to share files again.');
         });
       }
 
-      function shareFiles() {
-        if (!fileSocket || fileSocket.readyState !== WebSocket.OPEN) {
+      async function shareFiles() {
+        const connection = fileSocket;
+        if (!connection || connection.readyState !== WebSocket.OPEN || sendingFiles) {
           showFileNotice('Connect to share files.');
           return;
         }
         fileNotice.hidden = true;
+        sendingFiles = true;
+        updateSelectedFiles();
         let sent = 0;
-        while (selectedFiles.length) {
-          const file = selectedFiles[0];
-          const name = encoder.encode(file.name);
-          if (!name.length || name.length > 255 || file.size > maxFileBytes) {
-            showFileNotice(
-              'Each file must be 10 MiB or smaller, with a name of at most 255 UTF-8 bytes.'
+        try {
+          while (selectedFiles.length) {
+            const file = selectedFiles[0];
+            const name = encoder.encode(file.name);
+            if (!name.length || name.length > 255 || file.size > maxFileBytes) {
+              showFileNotice(
+                'Each file must be 1 GiB or smaller, with a name of at most 255 UTF-8 bytes.'
+              );
+              break;
+            }
+            selectedFilesLabel.textContent = 'Sending ' + file.name + ' · 0%';
+            const id = await sendFilePacket(
+              connection,
+              JSON.stringify({ type: 'start', name: file.name, size: file.size }),
+              0
             );
-            break;
-          }
-          if (fileSocket.bufferedAmount + file.size + name.length + 2 > 2 * (maxFileBytes + 257)) {
-            showFileNotice('Files are still sending. Try again in a moment.');
-            break;
-          }
-          const header = new Uint8Array(2 + name.length);
-          new DataView(header.buffer).setUint16(0, name.length);
-          header.set(name, 2);
-          try {
-            fileSocket.send(new Blob([header, file]));
+            for (let offset = 0; offset < file.size; offset += fileChunkBytes) {
+              const end = Math.min(offset + fileChunkBytes, file.size);
+              await sendFilePacket(connection, file.slice(offset, end), end, id);
+              selectedFilesLabel.textContent =
+                'Sending ' + file.name + ' · ' + Math.floor((end / file.size) * 100) + '%';
+            }
+            await sendFilePacket(connection, JSON.stringify({ type: 'end' }), file.size, id, true);
             selectedFiles.shift();
             sent += 1;
-          } catch {
-            showFileNotice('The file could not be sent. Reconnect and try again.');
-            break;
           }
-        }
-        updateSelectedFiles();
-        if (sent && !selectedFiles.length) {
-          selectedFilesLabel.textContent = 'Sending… Shared files appear below when received.';
+        } catch {
+          if (fileSocket === connection) {
+            showFileNotice('The file could not be sent. Disconnect and reconnect to try again.');
+            connection.close(4000, 'File transfer failed');
+          }
+        } finally {
+          if (fileSocket === connection) {
+            sendingFiles = false;
+            updateSelectedFiles();
+            if (sent && !selectedFiles.length) {
+              selectedFilesLabel.textContent =
+                'Shared ' + sent + (sent === 1 ? ' file.' : ' files.');
+            }
+          }
         }
       }
 

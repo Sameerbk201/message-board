@@ -91,13 +91,28 @@ A long session can accumulate messages in browser memory until its connection en
 ## Share files
 
 Choose files or drag and drop them into the shared files area, then select **Send files**.
-Each file can be up to 10 MiB;
-its UTF-8 filename can be up to 255 bytes. Connected browsers receive the file immediately and
-show a Download button. A browser holds at most 100 files or 50 MiB in the current session.
+Any file type is accepted, including `.exe`, `.deb`, archives, images, and files with unknown extensions.
+Each file may contain up to **1 GiB (1,073,741,824 bytes)**; its UTF-8 filename may contain up to 255 bytes.
 
-The file server relays the bytes without saving them. Only browsers connected at the time receive
-the file; there is no replay. Disconnecting or closing the page clears the list and releases the
-browser's temporary file URLs. A file downloaded by a recipient remains on their device.
+Uploads use 256 KiB chunks and wait for server acknowledgement before sending the next chunk.
+The UI displays sending and receiving progress, and creates a Download button only after the complete
+declared file size arrives. Downloads preserve the original filename and binary contents; the app does
+not execute or install shared files.
+
+The server relays chunks to the clients connected when a transfer starts, including the sender,
+without saving file contents. New clients do not receive a partial transfer or replay.
+If the sender disconnects, recipients discard that incomplete transfer and can continue receiving others.
+A failed transfer must be sent again from the beginning.
+
+Each browser reserves space for in-progress and completed transfers, up to **100 files or 1 GiB total**
+per connection. Files exceeding the remaining session capacity are skipped with a notice.
+Disconnect and reconnect to clear space. Receiving large files still requires sufficient resources in
+the recipient's browser; completed files remain as temporary Blobs until the connection ends.
+
+Disconnecting or closing the page releases the temporary file URLs and received chunks.
+A file explicitly downloaded by a recipient remains on their device.
+
+Refresh open clients after upgrading: the chunk protocol replaces the earlier single-frame file format.
 
 ## Browser connection example
 
@@ -125,7 +140,12 @@ Client code that opens its own socket also owns closing it when finished.
 ## Verification
 
 The committed [server tests](../../src/modules/socket/tests/integration/message-board.server.integration.test.ts)
-cover serving the HTML, WSS broadcasts, file relay, message boundaries, and no history replay.
+cover serving the HTML, WSS broadcasts, message boundaries, and no history replay.
+The [file-transfer suite](../../src/modules/socket/tests/integration/ws.file.transfer.integration.test.ts)
+covers the chunk protocol and a full 1 GiB transfer with byte-integrity verification.
+
+Real Chrome checks also verified EXE, DEB, and unknown-extension uploads; a full 1 GiB upload/download
+with a matching SHA-256 digest; visible progress; over-limit rejection; and incomplete-transfer cleanup.
 
 Earlier browser checks were executed separately in real Chrome: two-tab messaging,
 literal markup rendering, disconnect/reconnect and refresh behavior, mobile layout, long multiline Unicode

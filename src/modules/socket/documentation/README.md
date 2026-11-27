@@ -2,7 +2,7 @@
 
 **Documentation version:** 1.0.0  
 **Status:** Implemented with native WebSockets  
-**Last updated:** 2026-11-14
+**Last updated:** 2026-11-27
 
 [Documentation index](../../../../README.md)
 
@@ -20,6 +20,7 @@ The [server composition root](../../../server.ts) owns the listener, URL path, m
 - [Message sequence](#message-sequence)
 - [Connect from Node.js](#connect-from-nodejs)
 - [Tests and verification](#tests-and-verification)
+- [File transfers](#file-transfers)
 - [Operational boundaries](#operational-boundaries)
 
 ## Module structure
@@ -33,6 +34,9 @@ The [server composition root](../../../server.ts) owns the listener, URL path, m
 | [`socket.di.ts`](../infra/di/socket.di.ts)                                                 | Compose one adapter and service over the supplied server.                       |
 | [Adapter integration tests](../tests/integration/ws.websocket.adapter.integration.test.ts) | Exercise the adapter against real sockets.                                      |
 | [Server integration tests](../tests/integration/message-board.server.integration.test.ts)  | Exercise the configured HTTPS/WSS app through the toolkit.                      |
+
+The file relay lives in [`ws.file.transfer.adapter.ts`](../adapters/outbound/ws/ws.file.transfer.adapter.ts),
+with its own [real-socket tests](../tests/integration/ws.file.transfer.integration.test.ts).
 
 ## Architecture
 
@@ -196,9 +200,43 @@ ASCII and Unicode messages, over-limit rejection, lack of message replay, and sh
 See the [application guide](../../application/documentation/README.md#tests-and-verification)
 for those contracts and certificate prerequisites.
 
+## File transfers
+
+[`registerFileTransferEvents()`](../adapters/outbound/ws/ws.file.transfer.adapter.ts) registers the
+binary file relay on the separately owned `/api/message-board/files` WebSocket server.
+The text service and ports retain their existing contracts.
+
+The maximum file size is 1 GiB, while the server limits each incoming WebSocket message to 256 KiB.
+Filenames are UTF-8 strings of 1 through 255 bytes. Extensions and MIME types are not filtered.
+
+| Sender packet                                                         | Server behavior                                                                                                                      |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Text JSON `{ "type": "start", "name": "installer.exe", "size": 123 }` | Validate metadata, assign a UUID, snapshot connected recipients, relay a start record, and acknowledge offset 0.                     |
+| Binary chunk of 1 through 262,144 bytes                               | Check the cumulative size, relay the UUID's 36 UTF-8 bytes followed by the original chunk, then acknowledge the received byte count. |
+| Text JSON `{ "type": "end" }`                                         | Require the exact declared size, relay an end record, and acknowledge with `done: true`.                                             |
+| Sender disconnect                                                     | Relay an abort record so recipients discard incomplete data.                                                                         |
+
+Start, end, and abort records carry the transfer `id`. The sender waits for an `ack` record after each
+packet, with that ID and the cumulative `received` byte count. Transfers on different sender connections
+have independent IDs, including when filenames match. An acknowledgement reports relay progress, not
+proof that every recipient saved a download.
+
+Each connection sends one file at a time. The relay retains metadata and bounded outgoing chunks,
+rather than a complete file. It waits for send callbacks; recipients exceeding the 2 MiB send-queue
+limit or stalling a write for 30 seconds are disconnected so they cannot indefinitely block a transfer.
+Malformed metadata, missing or excess file bytes, and invalid packet order close with code `1008`;
+an oversized individual frame closes with `1009`.
+
+The [file-transfer integration suite](../tests/integration/ws.file.transfer.integration.test.ts)
+uses real TLS sockets. It sends an actual 1 GiB payload and verifies a matching SHA-256 digest,
+arbitrary extension/binary handling, empty files, size validation, interrupted transfers, concurrent
+senders, and clients joining midway through a file.
+The [browser guide](../../../../documentation/client/README.md#share-files) describes progress and local capacity.
+
 ## Operational boundaries
 
 Everyone connected to the configured server participates in the same broadcast.
 There are no accounts, rooms, per-user delivery, saved messages, replay, or delivery acknowledgements.
-No heartbeat, rate limit, or slow-client queue limit is implemented.
+Text broadcasting has no heartbeat, rate limit, or slow-client queue limit. File transfers use the
+bounded queues and acknowledgements described above.
 A message-size bound limits each incoming message, not total session memory or message frequency.

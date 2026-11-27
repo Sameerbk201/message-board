@@ -5,10 +5,14 @@ import { isSea } from 'node:sea';
 import { pathToFileURL } from 'node:url';
 
 import pino from 'pino';
-import WebSocket, { WebSocketServer } from 'ws';
+import { WebSocketServer } from 'ws';
 
 import { createApp } from './app.js';
 import { ensureSelfSignedTls } from './modules/application/infra/configs/self-signed.tls.js';
+import {
+  FILE_CHUNK_BYTES,
+  registerFileTransferEvents,
+} from './modules/socket/adapters/outbound/ws/ws.file.transfer.adapter.js';
 import { createSocketToolkit } from './modules/socket/infra/di/socket.di.js';
 import type { SocketToolkit } from './modules/socket/infra/di/socket.di.js';
 
@@ -38,8 +42,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Ser
     noServer: true,
     maxPayload: 64 * 1024,
   });
-  const maxFileBytes = 10 * 1024 * 1024;
-  const fileServer = new WebSocketServer({ noServer: true, maxPayload: maxFileBytes + 257 });
+  const fileServer = new WebSocketServer({ noServer: true, maxPayload: FILE_CHUNK_BYTES });
 
   httpServer.on('upgrade', (request, socket, head) => {
     const path = request.url?.split('?')[0];
@@ -55,36 +58,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Ser
     });
   });
 
-  fileServer.on('connection', (client) => {
-    client.on('error', (error) => {
-      logger.error({ err: error }, 'File WebSocket error');
-    });
-    client.on('message', (data, isBinary) => {
-      if (!isBinary || !Buffer.isBuffer(data) || data.length < 3) {
-        client.close(1008, 'Invalid file');
-        return;
-      }
-      const nameLength = data.readUInt16BE(0);
-      const fileSize = data.length - 2 - nameLength;
-      if (nameLength === 0 || nameLength > 255 || fileSize < 0 || fileSize > maxFileBytes) {
-        client.close(1008, 'Invalid file');
-        return;
-      }
-      for (const recipient of fileServer.clients) {
-        if (recipient.readyState !== WebSocket.OPEN) continue;
-        if (recipient.bufferedAmount + data.length > 2 * (maxFileBytes + 257)) {
-          recipient.terminate();
-          continue;
-        }
-        recipient.send(data, { binary: true }, (error) => {
-          if (error) logger.error({ err: error }, 'File delivery failed');
-        });
-      }
-    });
-  });
-  fileServer.on('error', (error) => {
-    logger.error({ err: error }, 'File WebSocket server error');
-  });
+  registerFileTransferEvents(fileServer, logger);
   const socketToolkit = createSocketToolkit({ server: wsServer });
 
   socketToolkit.service.registerEvents({
