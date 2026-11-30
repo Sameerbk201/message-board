@@ -5,11 +5,13 @@ import { copyFileSync } from 'node:fs';
 const targets = {
   'darwin-arm64': 'macos-arm64',
   'linux-x64': 'linux-x64',
+  'linux-arm64': 'linux-arm64',
   'win32-x64': 'windows-x64.exe',
+  'win32-arm64': 'windows-arm64.exe',
 };
 const target = targets[`${process.platform}-${process.arch}`];
 if (!process.versions.node.startsWith('24.') || !target) {
-  throw new Error('Node.js 24 on macOS arm64, Linux x64, or Windows x64 is required.');
+  throw new Error('Node.js 24 is required on macOS arm64, Linux x64/arm64, or Windows x64/arm64.');
 }
 if (process.argv.includes('--mac') && process.platform !== 'darwin') {
   throw new Error('build:sea:mac requires macOS Apple Silicon.');

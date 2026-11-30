@@ -8,11 +8,13 @@ The release workflows are configured in the repository; they have not yet been v
 completed GitHub release run. Like the Truehear daemon release flow, a version tag creates a draft,
 and publishing that draft starts the executable builds.
 
-| Platform            | Runner         | Release asset                   |
-| ------------------- | -------------- | ------------------------------- |
-| Windows x64         | `windows-2025` | `message-board-windows-x64.zip` |
-| Linux x64           | `ubuntu-24.04` | `message-board-linux-x64.zip`   |
-| macOS Apple Silicon | `macos-15`     | `message-board-macos-arm64.zip` |
+| Platform            | Runner             | Release asset                     |
+| ------------------- | ------------------ | --------------------------------- |
+| Windows x64         | `windows-2025`     | `message-board-windows-x64.zip`   |
+| Windows ARM64       | `windows-11-arm`   | `message-board-windows-arm64.zip` |
+| Linux x64           | `ubuntu-24.04`     | `message-board-linux-x64.zip`     |
+| Linux ARM64         | `ubuntu-24.04-arm` | `message-board-linux-arm64.zip`   |
+| macOS Apple Silicon | `macos-15`         | `message-board-macos-arm64.zip`   |
 
 Each ZIP contains the server executable and a [quick start](README.txt). The server includes Node.js
 and the browser interface. It requires OpenSSL 3 or newer on `PATH`. The executables have no
@@ -162,8 +164,8 @@ gh release view "$release_tag" --json assets --jq '.assets[].name'
 ```
 
 Each platform builds on its native runner, archives and extracts its ZIP, and checks HTTPS plus text
-and file WebSockets. The attach job uploads the three ZIPs only after all platform jobs pass. Confirm
-the three asset names in the table above and test the downloaded executable on the intended machine.
+and file WebSockets. The attach job uploads the five ZIPs only after all platform jobs pass. Confirm
+the five asset names in the table above and test the downloaded executable on the intended machine.
 
 ## Failure recovery
 
@@ -200,8 +202,9 @@ disposable environment if an isolated certificate is required:
 node --import tsx scripts/smoke.sea.ts dist/message-board-macos-arm64
 ```
 
-Substitute the local executable path on Windows or Linux. Windows ARM, Linux ARM, and Intel macOS are
-not produced by these workflows.
+Substitute the local executable path on Windows or Linux. On Linux or Windows ARM64, build with
+native ARM64 Node.js 24. Linux ARM64 targets glibc distributions and requires a 64-bit OS.
+The workflow supports Apple Silicon on macOS and ARM64 or x64 on Windows and Linux.
 
 ## Build the CLI locally
 
@@ -212,11 +215,13 @@ npm ci
 npm run build:cli:sea
 ```
 
-| Client platform     | Output                                   |
-| ------------------- | ---------------------------------------- |
-| Linux x64           | `dist/message-board-cli-linux-x64`       |
-| macOS Apple Silicon | `dist/message-board-cli-macos-arm64`     |
-| Windows x64         | `dist/message-board-cli-windows-x64.exe` |
+| Client platform     | Output                                     |
+| ------------------- | ------------------------------------------ |
+| Linux x64           | `dist/message-board-cli-linux-x64`         |
+| Linux ARM64         | `dist/message-board-cli-linux-arm64`       |
+| macOS Apple Silicon | `dist/message-board-cli-macos-arm64`       |
+| Windows x64         | `dist/message-board-cli-windows-x64.exe`   |
+| Windows ARM64       | `dist/message-board-cli-windows-arm64.exe` |
 
 Copy only the executable to the client computer. Ordinary chat and file sharing need no
 Node.js install, OpenSSL, or certificate files on that computer.

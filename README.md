@@ -13,11 +13,13 @@ Files of any type, including EXE and DEB, can be up to **1 GiB** each and transf
 1. Open the [latest GitHub release](https://github.com/Sameerbk201/message-board/releases/latest)
    and download the ZIP for your computer:
 
-   | Computer            | Download                        |
-   | ------------------- | ------------------------------- |
-   | Windows x64         | `message-board-windows-x64.zip` |
-   | Linux x64           | `message-board-linux-x64.zip`   |
-   | macOS Apple Silicon | `message-board-macos-arm64.zip` |
+   | Computer            | Download                          |
+   | ------------------- | --------------------------------- |
+   | Windows x64         | `message-board-windows-x64.zip`   |
+   | Windows ARM64       | `message-board-windows-arm64.zip` |
+   | Linux x64           | `message-board-linux-x64.zip`     |
+   | Linux ARM64         | `message-board-linux-arm64.zip`   |
+   | macOS Apple Silicon | `message-board-macos-arm64.zip`   |
 
 2. Make sure OpenSSL 3 or newer is available in your terminal:
 
@@ -45,7 +47,7 @@ Files of any type, including EXE and DEB, can be up to **1 GiB** each and transf
    xattr -d com.apple.quarantine ~/Downloads/message-board/message-board
    ```
 
-   **Linux x64:**
+   **Linux:** Use `message-board-linux-arm64.zip` below on ARM64.
 
    ```bash
    cd ~/Downloads
@@ -54,7 +56,7 @@ Files of any type, including EXE and DEB, can be up to **1 GiB** each and transf
    ./message-board/message-board
    ```
 
-   **Windows x64 (PowerShell):**
+   **Windows (PowerShell):** Use `message-board-windows-arm64.zip` below on ARM64.
 
    ```powershell
    cd $HOME\Downloads

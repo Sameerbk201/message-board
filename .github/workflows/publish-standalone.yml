@@ -16,14 +16,27 @@ jobs:
       matrix:
         include:
           - os: windows-2025
+            architecture: x64
             runtime: windows-x64
             built: message-board-windows-x64.exe
             executable: message-board.exe
+          - os: windows-11-arm
+            architecture: arm64
+            runtime: windows-arm64
+            built: message-board-windows-arm64.exe
+            executable: message-board.exe
           - os: ubuntu-24.04
+            architecture: x64
             runtime: linux-x64
             built: message-board-linux-x64
             executable: message-board
+          - os: ubuntu-24.04-arm
+            architecture: arm64
+            runtime: linux-arm64
+            built: message-board-linux-arm64
+            executable: message-board
           - os: macos-15
+            architecture: arm64
             runtime: macos-arm64
             built: message-board-macos-arm64
             executable: message-board
@@ -35,6 +48,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          architecture: ${{ matrix.architecture }}
 
       - name: Install dependencies
         run: npm ci
@@ -115,6 +129,6 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           $assets = @(Get-ChildItem release -Filter '*.zip' | ForEach-Object { $_.FullName })
-          if ($assets.Count -ne 3) { throw 'Expected three standalone ZIPs.' }
+          if ($assets.Count -ne 5) { throw 'Expected five standalone ZIPs.' }
           gh release upload "$env:RELEASE_TAG" @assets
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

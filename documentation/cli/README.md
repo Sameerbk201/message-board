@@ -125,8 +125,9 @@ For a standalone executable, use Node.js 24 on a supported platform:
 npm run build:cli:sea
 ```
 
-The output is `dist/message-board-cli-linux-x64`, `dist/message-board-cli-macos-arm64`,
-or `dist/message-board-cli-windows-x64.exe`. The executable includes Node.js.
+The executable includes Node.js. Build with native Node.js 24 for the target architecture.
+See the [output names by platform](../releases/README.md#build-the-cli-locally) for Linux and Windows
+x64/ARM64 and macOS Apple Silicon.
 The issuer administration commands also require OpenSSL 3; ordinary chat and file client commands do not.
 
 The [release guide](../releases/README.md#build-the-cli-locally) covers building the server and CLI

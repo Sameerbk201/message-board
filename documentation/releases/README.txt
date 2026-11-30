@@ -13,7 +13,8 @@ The first start generates a certificate and private key in ~/.message-board/tls/
 Browsers handle certificate trust separately. Keep the server key on the server.
 
 The terminal client is built separately. Run the client for your platform with the server URL.
-  ./message-board-cli-linux-x64 connect --server https://SERVER-IP:8887
+  ./message-board-cli-linux-arm64 connect --server https://SERVER-IP:8887
+Substitute the executable filename for your platform and CPU.
 Use a CLI built from the same release tag. No certificate files are needed for the default
 connection. The shared CA configuration is public, so anyone can issue certificates accepted
 by this mode. Use it on a trusted LAN.
