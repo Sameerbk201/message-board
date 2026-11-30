@@ -11,14 +11,19 @@ const target = targets[`${process.platform}-${process.arch}`];
 if (!process.versions.node.startsWith('24.') || !target) {
   throw new Error('Node.js 24 on macOS arm64, Linux x64, or Windows x64 is required.');
 }
-if (process.argv[2] === '--mac' && process.platform !== 'darwin') {
+if (process.argv.includes('--mac') && process.platform !== 'darwin') {
   throw new Error('build:sea:mac requires macOS Apple Silicon.');
 }
 
-const executable = `dist/message-board-${target}`;
-execFileSync(process.execPath, ['--experimental-sea-config', 'sea-config.json'], {
-  stdio: 'inherit',
-});
+const cli = process.argv.includes('--cli');
+const executable = `dist/${cli ? 'message-board-cli' : 'message-board'}-${target}`;
+execFileSync(
+  process.execPath,
+  ['--experimental-sea-config', cli ? 'sea-cli-config.json' : 'sea-config.json'],
+  {
+    stdio: 'inherit',
+  }
+);
 copyFileSync(process.execPath, executable);
 if (process.platform === 'darwin') {
   execFileSync('codesign', ['--remove-signature', executable], { stdio: 'inherit' });
@@ -31,7 +36,7 @@ execFileSync(
     'node_modules/postject/dist/cli.js',
     executable,
     'NODE_SEA_BLOB',
-    'dist/sea-prep.blob',
+    cli ? 'dist/cli-sea-prep.blob' : 'dist/sea-prep.blob',
     ...options,
   ],
   { stdio: 'inherit' }

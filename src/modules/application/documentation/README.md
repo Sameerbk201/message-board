@@ -8,14 +8,15 @@
 
 The application composition root builds Express. The server composition root prepares TLS, creates the
 shared HTTPS/WebSocket listener, wires socket events, logs IPv4 URLs, and owns shutdown.
-The application module currently contains the self-signed TLS helper and its integration tests.
+The application module contains TLS selection, self-signed generation, private CA enrollment, and their integration tests.
 
 ## Table of contents
 
 - [Module structure](#module-structure)
 - [HTTP and WebSocket endpoints](#http-and-websocket-endpoints)
 - [Startup sequence](#startup-sequence)
-- [Self-signed TLS](#self-signed-tls)
+- [Server TLS](#server-tls)
+- [Legacy self-signed helper](#legacy-self-signed-helper)
 - [Programmatic usage and shutdown](#programmatic-usage-and-shutdown)
 - [Logging and failure behavior](#logging-and-failure-behavior)
 - [Tests and verification](#tests-and-verification)
@@ -61,7 +62,7 @@ environment variable, then `8887`. Invalid ports fail before listener creation.
 ```mermaid
 sequenceDiagram
   participant Entry as Process entrypoint
-  participant TLS as ensureSelfSignedTls
+  participant TLS as ensureServerTls
   participant HTTPS as HTTPS server
   participant WS as WebSocketServer
   participant Toolkit as Socket toolkit
@@ -83,7 +84,17 @@ unchanged, including line breaks and surrounding whitespace. Blank or binary mes
 operational error log and are not broadcast. They do not deliberately close the connection.
 The WebSocket transport closes oversized incoming messages with code `1009`.
 
-## Self-signed TLS
+## Server TLS
+
+By default, `ensureServerTls()` uses the shared deterministic development CA. It generates a
+server key and certificate under `tls/shared/`. The certificate includes localhost and the server's
+current IPv4 addresses. On startup it is renewed if it is near expiry or lacks a current address.
+The CLI generates the same CA in memory. The shared CA configuration is public.
+
+With `MESSAGE_BOARD_CA_URL` and `MESSAGE_BOARD_CA_TOKEN_FILE`, the board uses private enrollment
+and stores the resulting pair under `tls/issued/`. See the [CLI guide](../../../../documentation/cli/README.md).
+
+## Legacy self-signed helper
 
 `ensureSelfSignedTls(directory?)` returns `{ key: Buffer, cert: Buffer }`.
 Its default directory resolves to repository-root `tls/` in source and compiled layouts. The

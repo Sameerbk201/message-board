@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import request from 'supertest';
@@ -9,7 +8,7 @@ import WebSocket from 'ws';
 
 import { startServer } from '../../../../server.js';
 import type { ServerInstance } from '../../../../server.js';
-import { SELF_SIGNED_TLS_DIRECTORY } from '../../../application/infra/configs/self-signed.tls.js';
+import { generateSharedCaCertificate } from '../../../certificate-authority/adapters/outbound/x509/shared.certificate-authority.adapter.js';
 
 describe('Message Board server', () => {
   let instance: ServerInstance;
@@ -24,7 +23,7 @@ describe('Message Board server', () => {
     if (address === null || typeof address === 'string') {
       throw new Error('Expected the HTTP server to have a TCP address.');
     }
-    certificate = await readFile(join(SELF_SIGNED_TLS_DIRECTORY, 'server.crt'), 'utf8');
+    certificate = (await generateSharedCaCertificate()).toString('utf8');
     httpsUrl = `https://127.0.0.1:${String(address.port)}`;
     socketUrl = `wss://127.0.0.1:${String(address.port)}/api/message-board`;
   });

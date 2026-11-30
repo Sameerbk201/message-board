@@ -30,13 +30,12 @@ npm ci
 npm run dev
 ```
 
-On first start, the server generates `tls/server.key` and `tls/server.crt` before opening its listener.
-Later starts reuse that pair. See [self-signed TLS](../../src/modules/application/documentation/README.md#self-signed-tls)
+On first start, the server generates `tls/shared/server.key` and `tls/shared/server.crt` before opening its listener.
+Later starts reuse the key and renew the certificate when needed. See [Server TLS](../../src/modules/application/documentation/README.md#server-tls)
 for permissions, certificate names, and renewal.
 
 Open [the local message board](https://localhost:8887/api/message-board).
-The self-signed certificate is not automatically trusted: explicitly trust the generated public
-certificate or accept the local certificate warning where the browser permits it.
+Browsers handle certificate trust separately. You can accept the local certificate warning where your browser permits it.
 Keep the private `server.key` on the server.
 
 To run the compiled application:
@@ -67,8 +66,8 @@ npm run build:sea:mac
 ```
 
 The executable embeds the HTML and Node.js runtime. It requires OpenSSL on `PATH` and stores its
-certificate and private key in `~/.message-board/tls/`. The local build is ad hoc signed, not
-notarized for distribution; a browser must trust the self-signed certificate. This command builds
+certificate and private key in `~/.message-board/tls/shared/`. The local build is ad hoc signed, not
+notarized for distribution; a browser must trust the certificate. This command builds
 only for the current macOS machine. For the native cross-platform build and release flow, see
 the [standalone release guide](../releases/README.md).
 
@@ -93,7 +92,7 @@ still determine whether another device can reach it.
 | Bind address           | Fixed to `0.0.0.0` in `src/server.ts`.                                                 |
 | `PORT`                 | Environment variable; defaults to `8887`. Must be an integer from `0` through `65535`. |
 | Port `0`               | Requests an available port; mainly useful for integration tests.                       |
-| TLS files              | Repository-root `tls/server.key` and `tls/server.crt`.                                 |
+| TLS files              | Repository-root `tls/shared/server.key` and `tls/shared/server.crt`.                   |
 | Page and socket path   | `/api/message-board`, using HTTPS GET or a WSS upgrade.                                |
 | Incoming message limit | `64 * 1024` bytes of UTF-8 text.                                                       |
 
@@ -149,16 +148,16 @@ and [socket](../../src/modules/socket/documentation/README.md#tests-and-verifica
 
 ## Troubleshooting
 
-| Symptom                                         | Check                                                                                                        |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Site cannot be reached                          | Confirm the process is running, use the logged LAN URL with the correct port, and check TCP reachability.    |
-| Ping works but the page fails                   | Ping tests ICMP; the page and WSS need TCP access to the listening port.                                     |
-| Certificate warning                             | The certificate is self-signed. Verify that this is your server and explicitly trust its public certificate. |
-| Certificate no longer matches the LAN address   | Existing certificates are reused. Follow the TLS guide to deliberately regenerate the pair.                  |
-| Startup reports incomplete or invalid TLS files | Restore a matching key/certificate pair, or follow the TLS guide to replace both together.                   |
-| Page loads but shows Disconnected               | Check browser certificate acceptance, server logs, and that a proxy supports WebSocket upgrades.             |
-| Copy is blocked                                 | The UI selects the text for manual copying; browser clipboard permissions can still restrict copying.        |
-| No tests found with `npm test`                  | Run `npm run test:integration`.                                                                              |
+| Symptom                                         | Check                                                                                                     |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Site cannot be reached                          | Confirm the process is running, use the logged LAN URL with the correct port, and check TCP reachability. |
+| Ping works but the page fails                   | Ping tests ICMP; the page and WSS need TCP access to the listening port.                                  |
+| Certificate warning                             | Verify the URL and review your browser's certificate warning.                                             |
+| Certificate no longer matches the LAN address   | Restart the board so it can include its current LAN IPv4 addresses.                                       |
+| Startup reports incomplete or invalid TLS files | Restore a matching key/certificate pair, or follow the TLS guide to replace both together.                |
+| Page loads but shows Disconnected               | Check browser certificate acceptance, server logs, and that a proxy supports WebSocket upgrades.          |
+| Copy is blocked                                 | The UI selects the text for manual copying; browser clipboard permissions can still restrict copying.     |
+| No tests found with `npm test`                  | Run `npm run test:integration`.                                                                           |
 
 ## Container notes
 

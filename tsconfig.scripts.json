@@ -10,6 +10,8 @@
   },
   "include": [
     "scripts/**/*.ts",
+    "src/modules/certificate-authority/adapters/outbound/x509/shared.certificate-authority.adapter.ts",
+    "src/modules/certificate-authority/infra/configs/shared.ca.config.ts",
     "src/cli/**/*.ts",
     "eslint.config.ts",
     "vitest.config.ts",

@@ -8,7 +8,8 @@ import pino from 'pino';
 import { WebSocketServer } from 'ws';
 
 import { createApp } from './app.js';
-import { ensureSelfSignedTls } from './modules/application/infra/configs/self-signed.tls.js';
+import type { ServerCertificateEnrollmentOptions } from './modules/application/infra/configs/server.tls.js';
+import { ensureServerTls } from './modules/application/infra/configs/server.tls.js';
 import {
   FILE_CHUNK_BYTES,
   registerFileTransferEvents,
@@ -21,6 +22,7 @@ const logger = pino({ name: 'message-board' });
 export interface StartServerOptions {
   /** Port 0 requests an available port from the operating system. */
   readonly port?: number;
+  readonly certificate?: ServerCertificateEnrollmentOptions;
 }
 
 export interface ServerInstance {
@@ -37,7 +39,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Ser
     throw new Error('PORT must be an integer between 0 and 65535.');
   }
 
-  const httpServer = createServer(await ensureSelfSignedTls(), createApp());
+  const httpServer = createServer(await ensureServerTls(options.certificate), createApp());
   const wsServer = new WebSocketServer({
     noServer: true,
     maxPayload: 64 * 1024,

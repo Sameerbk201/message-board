@@ -3,7 +3,7 @@
 [Documentation index](../../README.md) · [Local development setup](../guides/local-development-setup.md)
 
 The [Dockerfile](../../Dockerfile) installs dependencies, compiles TypeScript, and runs the HTTPS/WSS app
-as the non-root `node` user. It includes the browser HTML and OpenSSL for self-signed certificate generation.
+as the non-root `node` user. It includes the browser HTML and OpenSSL for server key generation.
 The build uses public npm packages and does not require an `.npmrc` secret or GitHub token.
 
 ## Table of contents
@@ -61,9 +61,9 @@ when generating its certificate, so a first start in this mode includes the curr
 Open `https://localhost:8887/api/message-board` on the server, or
 `https://<server-LAN-IP>:8887/api/message-board` on another device.
 Use the Wi-Fi or Ethernet IPv4 address shown in the logs. HTTPS and WSS share the same port.
-The self-signed certificate still requires explicit browser trust or acceptance.
+Browsers handle certificate trust independently. The CLI recreates the default CA automatically.
 
-The app automatically generates `/app/tls/server.key` and `/app/tls/server.crt` before opening the listener.
+The app automatically generates `/app/tls/shared/server.key` and `/app/tls/shared/server.crt` before opening the listener.
 You do not need to create certificates, supply TLS files, or mount a directory to run it.
 
 This run command targets Docker Engine on Linux. Docker Desktop has separate host-networking requirements;
@@ -114,7 +114,7 @@ across container replacements.
 
 ## TLS certificate lifetime
 
-On first startup, OpenSSL automatically generates `/app/tls/server.key` and `/app/tls/server.crt`.
+On first startup, the app automatically generates `/app/tls/shared/server.key` and `/app/tls/shared/server.crt`.
 The image prepares that directory for the non-root runtime user. No manual TLS setup is required.
 
 | Container action                                 | Certificate behavior                                                   |
@@ -143,13 +143,10 @@ It contains the TLS key and certificate; the app does not save message history.
 A reused or manually supplied volume must remain writable by the runtime user, and its private key
 must be readable by that user.
 
-Reused certificates do not automatically renew or gain new IP names after a LAN address change.
-Follow the [TLS lifecycle guide](../../src/modules/application/documentation/README.md#self-signed-tls)
-to deliberately replace a reused pair in `/app/tls`; clients must then trust the replacement certificate.
+At startup, the board renews a certificate that is near expiry or missing a current IPv4 address.
 
 If using bridge networking with published ports instead of the documented Linux host mode, generated
-names reflect container interfaces. Supply a certificate pair containing the external host IP or DNS name
-when clients connect through that address.
+names reflect container interfaces. Use private issuer mode to issue a certificate for the external host name or IP.
 
 ## Troubleshooting
 

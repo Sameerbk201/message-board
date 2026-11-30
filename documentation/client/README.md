@@ -64,7 +64,7 @@ Each received message has a Copy button. It passes the complete message text to
 Success changes the button label to Copied and announces confirmation through a live status region.
 
 Clipboard availability depends on the browser's secure-context and permission rules, including its
-handling of the self-signed certificate. If writing is unavailable or denied, the UI selects the message
+handling of the local certificate. If writing is unavailable or denied, the UI selects the message
 and shows instructions to copy manually using the browser's normal copy action.
 The button remains usable after success or failure.
 

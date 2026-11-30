@@ -1,0 +1,6 @@
+{
+  "main": "dist/message-board-cli.bundle.cjs",
+  "output": "dist/cli-sea-prep.blob",
+  "useSnapshot": false,
+  "useCodeCache": false
+}

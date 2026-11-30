@@ -63,7 +63,7 @@ Files of any type, including EXE and DEB, can be up to **1 GiB** each and transf
    ```
 
 4. Open [https://localhost:8887/api/message-board](https://localhost:8887/api/message-board).
-   The first start creates a self-signed certificate in `~/.message-board/tls/`; your browser must
+   The first start creates a TLS pair under `~/.message-board/tls/shared/`; your browser must
    trust it. Keep the terminal open while using the board, and press **Ctrl+C** to stop the server.
 
 To choose a different port, pass it as the first argument:
@@ -78,10 +78,21 @@ For the example above, open `https://localhost:9999/api/message-board`.
 The executables do not have a publisher signature. The macOS executable is ad hoc signed and is not
 notarized. If the latest release has no ZIPs yet, its platform builds may still be running.
 
+## Terminal client
+
+```bash
+npm run cli -- --help
+npm run cli -- connect --server https://localhost:8887
+```
+
+Start the server with `npm run dev`. Use its logged LAN address when connecting from another machine.
+See [CLI setup](documentation/cli/README.md) for file sharing, builds, and optional private CA mode.
+
 ## Documentation
 
 | Topic                                                                      | What it covers                                                                                            |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| [CLI and private CA](documentation/cli/README.md)                          | Terminal client, interactive menu, shared CA enrollment, and independent client builds.                   |
 | [Local development setup](documentation/guides/local-development-setup.md) | Requirements, installation, commands, LAN access, troubleshooting, and container notes.                   |
 | [Docker setup and run](documentation/containerization/README.md)           | Build the image, run on the Linux LAN, retain TLS certificates, inspect health, and manage the container. |
 | [Standalone releases](documentation/releases/README.md)                    | Build, publish, verify, and run the standalone executable releases.                                       |

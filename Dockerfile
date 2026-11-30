@@ -41,6 +41,6 @@ EXPOSE 8887
 USER node
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD ["node","-e","const https = require('node:https'); const fs = require('node:fs'); https.get('https://127.0.0.1:8887/api/message-board', { ca: fs.readFileSync('tls/server.crt') }, (res) => { res.resume(); if (res.statusCode !== 200) process.exit(1); }).on('error', () => process.exit(1));"]
+  CMD ["node","--input-type=module","-e","import { get } from 'node:https'; import { loadClientCaCertificate } from './dist/modules/certificate-authority/infra/configs/client.ca.certificate.js'; const ca = await loadClientCaCertificate(process.env.MESSAGE_BOARD_CA_URL ? (process.env.MESSAGE_BOARD_CA_ROOT_PATH ?? 'message-board-ca.crt') : undefined); get(`https://127.0.0.1:${process.env.PORT}/api/message-board`, { ca }, (res) => { res.resume(); if (res.statusCode !== 200) process.exit(1); }).on('error', () => process.exit(1));"]
 
 CMD ["node", "dist/server.js"]

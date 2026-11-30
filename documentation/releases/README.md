@@ -1,6 +1,6 @@
 # Standalone executable releases
 
-**Last updated:** 2026-11-16
+**Last updated:** 2026-11-30
 
 [Documentation index](../../README.md)
 
@@ -14,10 +14,34 @@ and publishing that draft starts the executable builds.
 | Linux x64           | `ubuntu-24.04` | `message-board-linux-x64.zip`   |
 | macOS Apple Silicon | `macos-15`     | `message-board-macos-arm64.zip` |
 
-Each ZIP contains the executable and [running instructions](README.txt). The executable embeds Node
-and the HTML, but requires OpenSSL 3 or newer on `PATH`. It generates or reuses a self-signed key
-and certificate in `~/.message-board/tls/`; the browser must trust the certificate. The executables
-have no publisher signature. macOS uses ad hoc signing and is not notarized.
+Each ZIP contains the server executable and a [quick start](README.txt). The server includes Node.js
+and the browser interface. It requires OpenSSL 3 or newer on `PATH`. The executables have no
+publisher signature. macOS uses ad hoc signing and is not notarized.
+
+## Run the server and connect
+
+Extract the ZIP for the server computer and start it from a terminal.
+
+| Platform           | Start command         |
+| ------------------ | --------------------- |
+| Linux or macOS     | `./message-board`     |
+| Windows PowerShell | `.\message-board.exe` |
+
+The server generates its TLS files under `~/.message-board/tls/shared/` and logs its LAN addresses.
+For the browser, open `https://localhost:8887/api/message-board` on the server or replace
+`localhost` with its LAN IP on another device. Browsers handle certificate trust separately.
+
+The GitHub ZIPs currently contain the server. [Build the CLI for the client computer's platform](#build-the-cli-locally)
+and copy the executable to that computer. Use the LAN address from the server log.
+
+```bash
+./message-board-cli-linux-x64 connect --server https://SERVER-IP:8887
+```
+
+The CLI recreates the same CA from shared configuration. A server and CLI built from the same
+release tag work with just the URL. The public configuration lets anyone issue a certificate
+this mode accepts. Use the [private issuer](../cli/README.md#optional-private-issuer) when
+server identity needs protection.
 
 ## Prerequisites
 
@@ -178,3 +202,39 @@ node --import tsx scripts/smoke.sea.ts dist/message-board-macos-arm64
 
 Substitute the local executable path on Windows or Linux. Windows ARM, Linux ARM, and Intel macOS are
 not produced by these workflows.
+
+## Build the CLI locally
+
+Use Node.js 24 on the client platform. Install dependencies from the same tag as the server.
+
+```bash
+npm ci
+npm run build:cli:sea
+```
+
+| Client platform     | Output                                   |
+| ------------------- | ---------------------------------------- |
+| Linux x64           | `dist/message-board-cli-linux-x64`       |
+| macOS Apple Silicon | `dist/message-board-cli-macos-arm64`     |
+| Windows x64         | `dist/message-board-cli-windows-x64.exe` |
+
+Copy only the executable to the client computer. Ordinary chat and file sharing need no
+Node.js install, OpenSSL, or certificate files on that computer.
+
+To keep both binaries in the same local `dist/` directory, use this sequence. The npm build
+commands otherwise clean `dist/` before compiling.
+
+```bash
+npm run build:sea
+node scripts/build.cli.mjs
+node scripts/build.sea.mjs --cli
+```
+
+Start the server and send a test message using the client platform's executable. Run a second
+client with `connect` to see the message arrive.
+
+```bash
+./dist/message-board-cli-linux-x64 send --server https://localhost:8887 --message "Release smoke test"
+```
+
+See the [CLI guide](../cli/README.md) for interactive chat and file sharing.

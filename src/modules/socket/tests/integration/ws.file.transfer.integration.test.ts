@@ -1,14 +1,12 @@
 import { createHash } from 'node:crypto';
 import { on, once } from 'node:events';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 
 import { startServer } from '../../../../server.js';
 import type { ServerInstance } from '../../../../server.js';
-import { SELF_SIGNED_TLS_DIRECTORY } from '../../../application/infra/configs/self-signed.tls.js';
+import { generateSharedCaCertificate } from '../../../certificate-authority/adapters/outbound/x509/shared.certificate-authority.adapter.js';
 import {
   FILE_CHUNK_BYTES,
   FILE_ID_BYTES,
@@ -33,7 +31,7 @@ describe('Chunked file transfers', () => {
     const address = instance.httpServer.address();
     if (!address || typeof address === 'string') throw new Error('Expected a TCP address.');
     url = 'wss://127.0.0.1:' + String(address.port) + '/api/message-board/files';
-    certificate = await readFile(join(SELF_SIGNED_TLS_DIRECTORY, 'server.crt'));
+    certificate = await generateSharedCaCertificate();
   });
 
   afterEach(async () => {

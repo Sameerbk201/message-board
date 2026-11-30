@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { on, once } from 'node:events';
-import { readFile } from 'node:fs/promises';
 import https from 'node:https';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 
 import WebSocket from 'ws';
+
+import { generateSharedCaCertificate } from '../src/modules/certificate-authority/adapters/outbound/x509/shared.certificate-authority.adapter.js';
 
 async function fileControl(
   client: WebSocket,
@@ -77,7 +77,7 @@ try {
       }
     });
   });
-  const ca = await readFile(join(homedir(), '.message-board', 'tls', 'server.crt'));
+  const ca = await generateSharedCaCertificate();
   const base = `127.0.0.1:${String(port)}`;
   const page = await new Promise<{ status: number | undefined; body: string }>(
     (resolvePage, reject) => {
